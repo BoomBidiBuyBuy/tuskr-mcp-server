@@ -1,12 +1,76 @@
-"""The upsert_test_case tool."""
+"""The upsert_test_case tool, and the references merge it needs."""
 
+import json
 from typing import Any
+from urllib.parse import quote
 
 from fastmcp import Context
 
 import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.server import mcp
+
+# How much of an unexpected response body an error message quotes.
+_BODY_SNIPPET_LENGTH = 200
+
+
+def _case_data(raw: str, action: str) -> dict:
+    """Return the test case object of a Tuskr test case response.
+
+    Tuskr documents only that the body "contains the test case data", so the
+    case is accepted under a `data` key or as the top-level object carrying an
+    `id`, the same two shapes get_test_run_timeline accepts for a run.
+
+    `tuskr_client.send` returns the response text whatever the status, and on
+    an error Tuskr answers with a message body. Anything that is neither shape
+    raises, naming the step, so a failed read can never be mistaken for a case
+    with no references.
+    """
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        payload = None
+
+    if isinstance(payload, dict):
+        if isinstance(payload.get("data"), dict):
+            return payload["data"]
+        if "id" in payload:
+            return payload
+
+    raise ValueError(
+        f"Unexpected response from Tuskr while {action}: "
+        f"{str(raw)[:_BODY_SNIPPET_LENGTH]}"
+    )
+
+
+def _existing_references(data: dict) -> list[str]:
+    """Return the references a case already carries, `[]` when it has none."""
+    existing = data.get("references")
+    if existing is None:
+        return []
+    if not isinstance(existing, list) or not all(isinstance(r, str) for r in existing):
+        raise ValueError(
+            "Tuskr returned `references` in an unexpected shape, so it cannot "
+            f"be merged safely: {str(existing)[:_BODY_SNIPPET_LENGTH]}"
+        )
+    return existing
+
+
+def merge_references(existing: list[str], new: list[str]) -> list[str]:
+    """Append the IDs in `new` that `existing` does not already hold.
+
+    Existing entries keep their order and spelling. IDs are compared ignoring
+    case and surrounding whitespace, because Tuskr stores whatever was typed
+    and one case can hold `sqa-123` next to `SQA-1026`.
+    """
+    merged = list(existing)
+    seen = {ref.strip().lower() for ref in merged}
+    for ref in new:
+        ref = ref.strip()
+        if ref and ref.lower() not in seen:
+            merged.append(ref)
+            seen.add(ref.lower())
+    return merged
 
 
 @mcp.tool
@@ -24,6 +88,7 @@ async def upsert_test_case(
     custom_fields: dict[str, Any] | None = None,
     create_missing_suite: bool = False,
     create_missing_section: bool = False,
+    references: list[str] | None = None,
 ):
     """
     Creates a test case or updates an existing one, and returns it.
@@ -43,6 +108,19 @@ async def upsert_test_case(
     exist". With create_missing_suite or create_missing_section set, an ID
     passed by mistake would instead create a suite or section named after it.
     The test case type accepts an ID or a name.
+
+    References: Tuskr replaces the whole `references` list on every write, so
+    this tool never sends the list you pass as it is. It reads the case's
+    current references first and sends them with the new IDs appended, which
+    means existing references are never overwritten or lost and an ID already
+    present is not added twice (compared ignoring case). That costs one extra
+    read per call that passes `references`; a call without it makes the same
+    single request as before. When the case is found by `external_id`, the case
+    is upserted first, its ID is read from the response, and the merged list is
+    written with a second upsert (skipped when there is nothing new to add).
+    The read and the write are not atomic: another writer changing the same
+    case's references between the two can have its change overwritten. A
+    reference cannot be removed through this tool.
 
     Args:
         project: ID, name or external ID of the project
@@ -65,6 +143,9 @@ async def upsert_test_case(
             (Tuskr default: it does not)
         create_missing_section: create the section when it does not exist
             (Tuskr default: it does not)
+        references: Jira IDs to add to the case's references, for example
+            ["PROJ-123"]. Merged with the existing references, see above.
+            Unset, empty or blank entries leave the references untouched
     """
     if not test_case_id and not external_id:
         raise ValueError("Provide either `test_case_id` or `external_id`.")
@@ -112,12 +193,53 @@ async def upsert_test_case(
     if options:
         body["options"] = options
 
+    new_references = [ref.strip() for ref in references or [] if ref and ref.strip()]
+
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
-        "test-case/upsert",
-        body,
-        tuskr_client.RequestMethod.POST,
-        ext_tenant_id=tenant_id,
-        ext_access_token=access_token,
-    )
+    def upsert(upsert_body: dict[str, Any]) -> str:
+        return tuskr_client.send(
+            "test-case/upsert",
+            upsert_body,
+            tuskr_client.RequestMethod.POST,
+            ext_tenant_id=tenant_id,
+            ext_access_token=access_token,
+        )
+
+    def read_references(case_id: str) -> list[str]:
+        raw = tuskr_client.send(
+            f"test-case/{quote(case_id, safe='')}",
+            {},
+            tuskr_client.RequestMethod.GET,
+            ext_tenant_id=tenant_id,
+            ext_access_token=access_token,
+        )
+        data = _case_data(raw, f"reading the references of test case {case_id}")
+        return _existing_references(data)
+
+    if not new_references:
+        return upsert(body)
+
+    if test_case_id:
+        existing = read_references(test_case_id)
+        body["references"] = merge_references(existing, new_references)
+        return upsert(body)
+
+    # Found by external ID: the case's own ID is only known once the upsert has
+    # run, and the upsert may have just created it. Write the other fields
+    # first, then merge the references into whatever the case now holds.
+    first = upsert(body)
+    case_id = _case_data(first, "upserting the test case").get("id")
+    if not isinstance(case_id, str) or not case_id:
+        raise ValueError(
+            "Tuskr's upsert response carried no test case ID, so the "
+            "references were not written: "
+            f"{str(first)[:_BODY_SNIPPET_LENGTH]}"
+        )
+
+    existing = read_references(case_id)
+    merged = merge_references(existing, new_references)
+    if merged == existing:
+        return first
+
+    return upsert({"project": project, "id": case_id, "references": merged})
