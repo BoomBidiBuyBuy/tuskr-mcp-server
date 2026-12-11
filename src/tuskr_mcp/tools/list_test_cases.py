@@ -77,6 +77,7 @@ async def list_test_cases(
     filter_key: str | None = None,
     filter_name: str | None = None,
     filter_test_case_type: str | None = None,
+    filter_ids: str | list[str] | None = None,
     filter_custom_fields: dict[str, str | int | float | bool | list[str]] | None = None,
     page: int = 1,
     trim_response: bool = True,
@@ -104,6 +105,12 @@ async def list_test_cases(
             a valid ID narrows the result set, and an unknown value returns zero
             rows rather than an error or the unfiltered set, so an empty result can
             mean a mistyped ID, not that no case has that type.
+        filter_ids: a test case ID, or a list of them, to return only those cases.
+            Values are case UUIDs, not C-n keys. Sent as a repeated filter[ids][]
+            query key. Not in the public Tuskr API docs; observed to work.
+            An unknown ID returns zero rows, not an error. It combines with the
+            other filters as an AND. Pass a list, not a comma-separated string:
+            Tuskr answers a comma string with HTTP 500.
         filter_custom_fields: maps a custom field's key to the value to filter on,
             e.g. {'priority_band': '<option-id>'}. The field key is whatever the
             tenant named it, so any project's own field set can be filtered here.
@@ -149,6 +156,10 @@ async def list_test_cases(
         params["filter[name]"] = filter_name
     if filter_test_case_type:
         params["filter[testCaseType]"] = filter_test_case_type
+    if filter_ids:
+        params["filter[ids][]"] = (
+            [filter_ids] if isinstance(filter_ids, str) else list(filter_ids)
+        )
 
     # Each custom field gets its own flattened bracket key. An earlier attempt
     # sent the whole mapping as one JSON-encoded filter[customFields] value,

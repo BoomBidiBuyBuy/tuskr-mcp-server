@@ -1,4 +1,8 @@
 import json
+from urllib.parse import unquote
+
+import pytest
+import requests
 
 import tuskr_client
 from tests.helpers import FakeContext, call_tool
@@ -369,3 +373,43 @@ class TestListTestCasesTrimming:
         send.return_value = raw
 
         assert _list_cases(FakeContext(), filter_project="7") == raw
+
+
+class TestFilterIds:
+    """filter_ids reaches Tuskr as a repeated filter[ids][] query key."""
+
+    ID_A = "11111111-1111-1111-1111-111111111111"
+    ID_B = "22222222-2222-2222-2222-222222222222"
+
+    def _query(self, mocker, **kwargs):
+        """Call the tool through the real client; return (params, query string)."""
+        mocker.patch("requests.get", return_value=mocker.Mock(text="{}"))
+        _list_cases(FakeContext(), **kwargs)
+        params = requests.get.call_args.kwargs["params"]
+        prepared = requests.Request("GET", "https://example.test/x", params=params)
+        return params, unquote(prepared.prepare().url.split("?", 1)[1])
+
+    def test_single_id_string_becomes_one_item_list(self, env, mocker):
+        params, query = self._query(mocker, filter_project="7", filter_ids=self.ID_A)
+
+        assert params["filter[ids][]"] == [self.ID_A]
+        assert query.count("filter[ids][]=") == 1
+        assert f"filter[ids][]={self.ID_A}" in query
+
+    def test_list_repeats_the_key_without_commas(self, env, mocker):
+        params, query = self._query(
+            mocker, filter_project="7", filter_ids=[self.ID_A, self.ID_B]
+        )
+
+        assert params["filter[ids][]"] == [self.ID_A, self.ID_B]
+        assert query.count("filter[ids][]=") == 2
+        assert f"filter[ids][]={self.ID_A}" in query
+        assert f"filter[ids][]={self.ID_B}" in query
+        assert "," not in query
+
+    @pytest.mark.parametrize("empty", [None, "", []])
+    def test_absent_or_empty_sends_no_key(self, env, mocker, empty):
+        params, query = self._query(mocker, filter_project="7", filter_ids=empty)
+
+        assert "filter[ids][]" not in params
+        assert "filter[ids][]" not in query
