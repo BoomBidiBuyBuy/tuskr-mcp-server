@@ -12,6 +12,7 @@ async def list_test_suites(
     ctx: Context,
     filter_project: str,
     filter_name: str | None = None,
+    filter_ids: str | list[str] | None = None,
     page: int = 1,
 ):
     """
@@ -27,12 +28,22 @@ async def list_test_suites(
     Args:
         filter_project: specifies the project ID to list the test suites of. Required.
         filter_name: to filter test suites with name containing the specified value
+        filter_ids: a test suite ID, or a list of them, to return only those suites.
+            Values are suite UUIDs, not keys. Sent as a repeated filter[ids][]
+            query key. Not in the public Tuskr API docs; observed to work.
+            An unknown ID returns zero rows, not an error. It combines with the
+            other filters as an AND. Pass a list, not a comma-separated string:
+            Tuskr answers a comma string with HTTP 500.
         page: controls number of records in output, every page contains 100 records. Default is 1.
     """
     params = {"page": page, "filter[project]": filter_project}
 
     if filter_name:
         params["filter[name]"] = filter_name
+    if filter_ids:
+        params["filter[ids][]"] = (
+            [filter_ids] if isinstance(filter_ids, str) else list(filter_ids)
+        )
 
     tenant_id, access_token = await credentials.resolve(ctx)
 

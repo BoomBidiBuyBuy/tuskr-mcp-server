@@ -65,6 +65,7 @@ async def list_test_runs(
     filter_key: str | None = None,
     filter_status: str | None = None,
     filter_assigned_to: str | None = None,
+    filter_ids: str | list[str] | None = None,
     filter_incomplete: bool = False,
     page: int = 1,
 ):
@@ -77,6 +78,18 @@ async def list_test_runs(
         filter_key: to filter test runs with key containing the specified value
         filter_status: to filter test runs by their status. Two supported values 'active' or 'archived'
         filter_assigned_to: id of the user to whom test runs are assigned
+        filter_ids: a test run ID, or a list of them, to return only those runs. Use
+            it to read the totals of one or a few runs in a single small call.
+            Values are run UUIDs, not R-n keys. Sent as a repeated filter[ids][]
+            query key. Not in the public Tuskr API docs; observed to work.
+            An unknown ID returns zero rows, not an error. It combines with the
+            other filters as an AND. Pass a list, not a comma-separated string:
+            Tuskr answers a comma string with HTTP 500.
+            Each row carries resultStatusCounts, totalTestCaseCount,
+            doneTestCaseCount and percentDone. Cases whose latestStatus is null
+            are counted as UNTESTED in resultStatusCounts. doneTestCaseCount
+            counts FAILED, PASSED, BLOCKED and FINAL_1, but not PENDING_1,
+            RETEST or UNTESTED.
         filter_incomplete: if True, fetches all pages and returns only test runs that are not 100% complete,
             with a trimmed payload (id, key, name, percentDone, counts, assignee, deadline, status).
             When False (default), returns the paginated response from the Tuskr API with every field
@@ -94,6 +107,10 @@ async def list_test_runs(
         params["filter[status]"] = filter_status
     if filter_assigned_to:
         params["filter[assignedTo]"] = filter_assigned_to
+    if filter_ids:
+        params["filter[ids][]"] = (
+            [filter_ids] if isinstance(filter_ids, str) else list(filter_ids)
+        )
 
     # Resolve credentials once up front so we don't re-await on every page.
     tenant_id, access_token = await credentials.resolve(ctx)

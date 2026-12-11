@@ -1,6 +1,8 @@
 import json
+from urllib.parse import unquote
 
 import pytest
+import requests
 
 from tests.helpers import FakeContext, call_tool
 from tuskr_mcp.tools import list_test_runs as module
@@ -196,3 +198,79 @@ class TestListTestRunsTrimming:
         }
         assert "applicationState" not in raw
         assert "passwordResetTokenExpiresAt" not in raw
+
+
+class TestFilterIds:
+    """filter_ids reaches Tuskr as a repeated filter[ids][] query key."""
+
+    ID_A = "11111111-1111-1111-1111-111111111111"
+    ID_B = "22222222-2222-2222-2222-222222222222"
+
+    @staticmethod
+    def _query(params):
+        prepared = requests.Request("GET", "https://example.test/x", params=params)
+        return unquote(prepared.prepare().url.split("?", 1)[1])
+
+    def _call(self, mocker, **kwargs):
+        mocker.patch("requests.get", return_value=mocker.Mock(text="{}"))
+        _run_tool(FakeContext(), filter_project="p", **kwargs)
+        return requests.get.call_args.kwargs["params"]
+
+    def test_single_id_string_becomes_one_item_list(self, env, mocker):
+        params = self._call(mocker, filter_ids=self.ID_A)
+
+        assert params["filter[ids][]"] == [self.ID_A]
+        query = self._query(params)
+        assert query.count("filter[ids][]=") == 1
+        assert f"filter[ids][]={self.ID_A}" in query
+
+    def test_list_repeats_the_key_without_commas(self, env, mocker):
+        params = self._call(mocker, filter_ids=[self.ID_A, self.ID_B])
+
+        assert params["filter[ids][]"] == [self.ID_A, self.ID_B]
+        query = self._query(params)
+        assert query.count("filter[ids][]=") == 2
+        assert f"filter[ids][]={self.ID_A}" in query
+        assert f"filter[ids][]={self.ID_B}" in query
+        assert "," not in query
+
+    @pytest.mark.parametrize("empty", [None, "", []])
+    def test_absent_or_empty_sends_no_key(self, env, mocker, empty):
+        params = self._call(mocker, filter_ids=empty)
+
+        assert "filter[ids][]" not in params
+        assert "filter[ids][]" not in self._query(params)
+
+    def test_combines_with_other_filters(self, env, mocker):
+        params = self._call(mocker, filter_ids=self.ID_A, filter_status="active")
+
+        assert params["filter[project]"] == "p"
+        assert params["filter[status]"] == "active"
+        assert params["filter[ids][]"] == [self.ID_A]
+
+    def test_incomplete_path_sends_filter_ids_on_every_page(self, env, mocker):
+        pages = [
+            {"rows": [{"id": "r1", "percentDone": 10}], "meta": {"pages": 2}},
+            {"rows": [{"id": "r2", "percentDone": 20}], "meta": {"pages": 2}},
+        ]
+        mocker.patch(
+            "requests.get",
+            side_effect=[mocker.Mock(text=json.dumps(page)) for page in pages],
+        )
+
+        result = json.loads(
+            _run_tool(
+                FakeContext(),
+                filter_project="p",
+                filter_ids=[self.ID_A, self.ID_B],
+                filter_incomplete=True,
+            )
+        )
+
+        assert result["count"] == 2
+        calls = requests.get.call_args_list
+        assert [c.kwargs["params"]["page"] for c in calls] == [1, 2]
+        for call in calls:
+            query = self._query(call.kwargs["params"])
+            assert query.count("filter[ids][]=") == 2
+            assert "," not in query
