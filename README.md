@@ -22,6 +22,7 @@ Endpoints are relative to `https://api.tuskr.live/api/tenant/<tenant-id>/`.
 | `import_test_cases` | `POST` | `test-case/import` | Creates many test cases in one call. Each record uses Tuskr's own keys (`name`, `testSuite`, `testSuiteSection`, `testCaseType`, `estimatedTimeInMinutes`, `customFields`, `description`) and is sent unchanged. `create_missing_suites` and `create_missing_sections` create suites and sections a record names that do not exist yet. The import can partially succeed: a 200 response returns a summary whose `errorCount` and `rowsWithError` list the records that were not imported, so always check them. Running the same import twice creates duplicates; use `upsert_test_case` with an external ID when a re-run must be safe. |
 | `list_test_runs` | `GET` | `test-run` | Lists a project's test runs, filterable by name, key, status, assignee or ID. `filter_incomplete=True` walks every page and returns only runs below 100% done. |
 | `get_test_run_details` | `GET` | `test-run/<id>/details` | Fetches a run's metadata plus `firstResultAt`, `lastResultAt` and `durationInMinutes`. Takes the run's ID, not its key. The timestamps are null until a result is recorded, and Tuskr may leave them null for results recorded before it added the endpoint, so a null means unknown, not that the run has no results. |
+| `list_test_run_test_case_ids` | `GET` | `test-run/<id>/test-cases` | Lists the IDs of every case in a run in one unpaged call, returned as Tuskr sends it: `{"testRunId", "count", "testCaseIds"}`. `project` is required by Tuskr. `test_run` is a UUID, a key or an exact name, resolved inside that project. The order of the IDs is not guaranteed. A 403 (token user cannot read the project) or 404 (run not in that project) comes back as Tuskr's error body. The IDs can be passed straight to `update_test_run` as `test_cases` with `test_case_inclusion_type` `SPECIFIC`. |
 | `get_test_run_results` | `GET` | `test-run/<id>/results` | Fetches the cases in a run with their latest result, filterable by status and by `test_cases`. Pass `status='FAILED'` for a confirmation-test worklist. One page of 100 rows by default; `fetch_all_pages=True` walks every page. Each row's nested test case is trimmed to its ID, key, name and this run's result by default; `trim_response=False` keeps the full object, including its whole result history. Takes the run's ID, not its key. |
 | `get_test_run_timeline` | `GET` | `test-run/<id>/results`, `test-run/<id>` | Reports when testing in a run actually started and finished, derived from each case's `resultHistory`: first and last execution, span in minutes, distinct days with activity, an optional per-day breakdown and the cases never executed. Walks every results page, so it costs one call per 100 cases. Takes the run's ID, not its key. |
 | `bulk_export_test_runs` | `GET` | `test-run/bulk-export` | Exports a project's test runs with their test cases and the latest result per case, in one call. Filterable by run IDs, status, completion status and assignee. Always narrow it with `filter_ids` or another filter when cases are included: a project's runs with all their cases run to tens of megabytes, so nested cases are trimmed by default (`trim_response=False` keeps them whole) and a response over the MCP size limit is replaced by an error naming the arguments that narrow it. `filter_exclude_test_cases=True` returns runs only. Run IDs are the UUIDs the API returns, not the R-numbered keys. |
@@ -47,6 +48,16 @@ ambiguity and skips the lookup; `list_test_runs` returns it for a given project.
 
 Tuskr rate-limits every plan at 10 requests/second. The bulk tools exist for that
 reason: batch where the endpoint allows it.
+
+### Example: reuse a run's case selection
+
+```text
+list_test_run_test_case_ids(test_run="R-12", project="<project-id>")
+→ {"testRunId": "<run-id>", "count": 2, "testCaseIds": ["<case-id-1>", "<case-id-2>"]}
+
+update_test_run(test_run="<other-run-id>", test_case_inclusion_type="SPECIFIC",
+                test_cases=["<case-id-1>", "<case-id-2>"])
+```
 
 ### Attachments
 
