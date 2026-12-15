@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import tuskr_client
 from tests.helpers import FakeContext, call_tool
 from tuskr_mcp.tools import bulk_export_test_runs as module
@@ -93,15 +95,27 @@ class TestBulkExportRequest:
 
         assert send.call_args[0][1]["filter[assignedTo]"] == "user-1"
 
-    def test_single_id_is_sent_as_is(self, env, send):
+    def test_single_id_becomes_one_item_repeated_key(self, env, send):
         _export(FakeContext(), filter_project="proj-1", filter_ids="run-1")
 
-        assert send.call_args[0][1]["filter[ids]"] == "run-1"
+        body = send.call_args[0][1]
+        assert body["filter[ids][]"] == ["run-1"]
+        assert "filter[ids]" not in body
 
-    def test_id_list_becomes_comma_separated(self, env, send):
+    def test_id_list_is_sent_as_repeated_key_not_commas(self, env, send):
         _export(FakeContext(), filter_project="proj-1", filter_ids=["run-1", "run-2"])
 
-        assert send.call_args[0][1]["filter[ids]"] == "run-1,run-2"
+        body = send.call_args[0][1]
+        assert body["filter[ids][]"] == ["run-1", "run-2"]
+        assert "filter[ids]" not in body
+
+    @pytest.mark.parametrize("empty", [None, "", []])
+    def test_absent_or_empty_ids_send_no_key(self, env, send, empty):
+        _export(FakeContext(), filter_project="proj-1", filter_ids=empty)
+
+        body = send.call_args[0][1]
+        assert "filter[ids][]" not in body
+        assert "filter[ids]" not in body
 
     def test_status_and_completion_status_are_forwarded(self, env, send):
         _export(

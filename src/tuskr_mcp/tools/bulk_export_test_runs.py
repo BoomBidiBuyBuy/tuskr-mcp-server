@@ -36,20 +36,6 @@ _TEST_CASE_FIELDS = (
 _MAX_RESPONSE_BYTES = 900_000
 
 
-def _as_csv(value):
-    """Render a str-or-list argument in the comma separated form Tuskr expects.
-
-    Returns None for an absent value so the caller can leave the query
-    parameter out entirely rather than sending an empty filter.
-    """
-    if value is None:
-        return None
-    if isinstance(value, str):
-        return value or None
-    joined = ",".join(str(item) for item in value)
-    return joined or None
-
-
 def _trim_test_case(case):
     """Reduce one nested test case to its identifying and result fields."""
     if not isinstance(case, dict):
@@ -150,8 +136,11 @@ async def bulk_export_test_runs(
             Default is False.
         filter_assigned_to: id of the user to whom test runs are assigned
         filter_ids: a test run ID, or a list of them, to export only those
-            runs. These are the run IDs (UUIDs) the API returns, not the
-            R-numbered keys: a key matches no run.
+            runs. Values are run UUIDs, not R-n keys: a key matches no run.
+            Sent as a repeated filter[ids][] query key. Pass a list, not a
+            comma-separated string: Tuskr answers the plain filter[ids] form
+            with HTTP 500, for one ID or several. An unknown ID returns zero
+            rows, not an error.
         filter_status: to filter test runs by their status. Two supported
             values 'active' or 'archived'
         filter_completion_status: to filter test runs by completion. Two
@@ -172,9 +161,10 @@ async def bulk_export_test_runs(
     if filter_assigned_to:
         params["filter[assignedTo]"] = filter_assigned_to
 
-    ids_param = _as_csv(filter_ids)
-    if ids_param:
-        params["filter[ids]"] = ids_param
+    if filter_ids:
+        params["filter[ids][]"] = (
+            [filter_ids] if isinstance(filter_ids, str) else list(filter_ids)
+        )
 
     if filter_status:
         params["filter[status]"] = filter_status
