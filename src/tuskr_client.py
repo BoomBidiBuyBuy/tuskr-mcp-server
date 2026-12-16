@@ -1,8 +1,9 @@
 import json
 import os
+import re
 import warnings
 from enum import StrEnum
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import requests
 
@@ -25,6 +26,23 @@ _TENANT_DEPRECATION_MESSAGE = (
     "TUSKR_ACCOUNT_ID is deprecated and will be removed in a future "
     "release; use TUSKR_TENANT_ID instead."
 )
+
+
+_TENANT_ID_PATTERN = re.compile(r"[A-Za-z0-9-]+")
+
+
+def validate_tenant_id(tenant_id: str) -> str:
+    """Return the tenant ID if it is a UUID or a slug, else raise ValueError.
+
+    This is the single check every URL-building path goes through. A tenant ID
+    is a path segment, so only letters, digits and hyphens are accepted (which
+    covers UUIDs); anything else is rejected before a request is built.
+    """
+    if not _TENANT_ID_PATTERN.fullmatch(tenant_id):
+        raise ValueError(
+            "Invalid Tuskr tenant ID: it may only contain letters, digits and hyphens."
+        )
+    return tenant_id
 
 
 def _resolve_tenant_id(ext_tenant_id: str | None = None) -> str | None:
@@ -113,9 +131,11 @@ def send(
             "ext_tenant_id argument."
         )
 
+    tenant_id = validate_tenant_id(tenant_id)
+
     url = urljoin(
         os.environ.get("TUSKR_BASE_URL", TUSKR_BASE_URL),
-        tenant_id + f"/{action}",
+        quote(tenant_id, safe="") + f"/{action}",
     )
 
     access_token = ext_access_token or os.environ.get("TUSKR_ACCESS_TOKEN")

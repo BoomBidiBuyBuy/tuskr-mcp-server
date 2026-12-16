@@ -401,3 +401,109 @@ class TestAccessTokenResolution:
         tuskr_client.send("action", {}, tuskr_client.RequestMethod.GET)
 
         assert requests.get.call_args[1]["timeout"] == tuskr_client.REQUEST_TIMEOUT
+
+
+class TestTenantIdValidation:
+    """The tenant ID becomes a URL path segment, so it is validated in send()."""
+
+    UUID = "3f2b8c1e-9a4d-4e6b-8f10-2c7d5a9e1b34"
+
+    @pytest.fixture(autouse=True)
+    def _env(self, monkeypatch, mocker):
+        monkeypatch.delenv("TUSKR_ACCOUNT_ID", raising=False)
+        monkeypatch.delenv("TUSKR_BASE_URL", raising=False)
+        monkeypatch.delenv("TUSKR_TENANT_ID", raising=False)
+        monkeypatch.setenv("TUSKR_ACCESS_TOKEN", "abcdef")
+        for name in ("get", "post", "put", "delete"):
+            mocker.patch(f"requests.{name}", return_value=mocker.Mock(text="ok"))
+        mocker.patch("requests.request")
+
+    def _assert_no_request_sent(self):
+        for name in ("get", "post", "put", "delete", "request"):
+            getattr(requests, name).assert_not_called()
+
+    @pytest.mark.parametrize(
+        "tenant_id",
+        [
+            "//example.com/x",
+            "https://example.com/x",
+            "../../other",
+            "..",
+            "",
+            "a/b",
+            "a?b",
+            "a#b",
+            "a b",
+            "a%2Fb",
+            "a\\b",
+            "tenant\n",
+        ],
+    )
+    @pytest.mark.parametrize("method", list(tuskr_client.RequestMethod))
+    def test_invalid_ext_tenant_id_is_rejected_without_a_request(
+        self, tenant_id, method
+    ):
+        with pytest.raises(ValueError, match="Invalid Tuskr tenant ID"):
+            tuskr_client.send("action", {}, method, ext_tenant_id=tenant_id)
+
+        self._assert_no_request_sent()
+
+    def test_invalid_tenant_id_is_rejected_with_attachments(self):
+        with pytest.raises(ValueError, match="Invalid Tuskr tenant ID"):
+            tuskr_client.send(
+                "action",
+                {},
+                tuskr_client.RequestMethod.POST,
+                ext_tenant_id="//example.com/x",
+                files=[("a.txt", b"x", "text/plain")],
+            )
+
+        self._assert_no_request_sent()
+
+    @pytest.mark.filterwarnings("ignore::DeprecationWarning")
+    @pytest.mark.parametrize("env_name", ["TUSKR_TENANT_ID", "TUSKR_ACCOUNT_ID"])
+    def test_invalid_tenant_id_from_the_environment_is_rejected(
+        self, monkeypatch, env_name
+    ):
+        monkeypatch.setenv(env_name, "//example.com/x")
+
+        with pytest.raises(ValueError, match="Invalid Tuskr tenant ID"):
+            tuskr_client.send("action", {}, tuskr_client.RequestMethod.GET)
+
+        self._assert_no_request_sent()
+
+    def test_rejected_tenant_id_never_reaches_the_token_check(self, monkeypatch):
+        monkeypatch.delenv("TUSKR_ACCESS_TOKEN", raising=False)
+
+        with pytest.raises(ValueError, match="Invalid Tuskr tenant ID"):
+            tuskr_client.send(
+                "action",
+                {},
+                tuskr_client.RequestMethod.GET,
+                ext_tenant_id="//example.com/x",
+            )
+
+    @pytest.mark.parametrize("tenant_id", [UUID, "my-company", "Tenant-42", "12345"])
+    def test_valid_tenant_id_is_accepted_and_builds_the_url(self, tenant_id):
+        tuskr_client.send(
+            "project", {}, tuskr_client.RequestMethod.GET, ext_tenant_id=tenant_id
+        )
+
+        requests.get.assert_called_once()
+        assert requests.get.call_args[0][0] == (
+            f"https://api.tuskr.live/api/tenant/{tenant_id}/project"
+        )
+
+    def test_valid_tenant_id_is_accepted_for_a_custom_base_url(self, monkeypatch):
+        monkeypatch.setenv("TUSKR_BASE_URL", "http://mock.example.com/api/tenant/")
+
+        tuskr_client.send(
+            "project", {}, tuskr_client.RequestMethod.GET, ext_tenant_id=self.UUID
+        )
+
+        assert requests.get.call_args[0][0] == (
+            f"http://mock.example.com/api/tenant/{self.UUID}/project"
+        )
+
+    def test_validate_tenant_id_returns_the_value(self):
+        assert tuskr_client.validate_tenant_id(self.UUID) == self.UUID
