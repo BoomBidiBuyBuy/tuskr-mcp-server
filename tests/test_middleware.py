@@ -9,6 +9,7 @@ import logging
 from types import SimpleNamespace
 
 import pytest
+from fastmcp.exceptions import ToolError
 
 from tuskr_mcp.middleware import UserTokenHandler
 
@@ -47,28 +48,56 @@ def test_bearer_token_and_tenant_header_are_stored():
     assert state == {"ext_access_token": "abc", "ext_tenant_id": "tenant-1"}
 
 
-def test_missing_headers_store_none():
-    assert _apply({}) == {"ext_access_token": None, "ext_tenant_id": None}
+def test_http_without_authorization_is_rejected():
+    with pytest.raises(ToolError, match="Bearer"):
+        _apply({})
 
 
-def test_non_bearer_authorization_is_ignored():
-    assert _apply({"Authorization": "Basic abc"})["ext_access_token"] is None
+def test_http_without_authorization_is_rejected_even_with_a_tenant_header():
+    with pytest.raises(ToolError, match="Bearer"):
+        _apply({"Tenant-ID": "tenant-1"})
+
+
+@pytest.mark.parametrize("value", ["Basic abc", "abc", "bearer abc", ""])
+def test_http_non_bearer_authorization_is_rejected(value):
+    with pytest.raises(ToolError, match="Bearer"):
+        _apply({"Authorization": value})
+
+
+def test_stdio_mode_without_headers_leaves_the_env_fallback_to_resolve():
+    state = _apply()
+
+    assert state["ext_access_token"] is None
+    assert state["ext_tenant_id"] is None
+
+
+def test_tenant_id_is_not_logged_above_debug(caplog):
+    with caplog.at_level(logging.INFO):
+        _apply({"Authorization": "Bearer abc", "Tenant-ID": "tenant-secret-1"})
+
+    assert "tenant-secret-1" not in caplog.text
 
 
 def test_empty_bearer_token_raises():
-    with pytest.raises(ValueError, match="Empty Bearer token"):
+    with pytest.raises(ToolError, match="Empty Bearer token"):
         _apply({"Authorization": "Bearer   "})
 
 
 def test_legacy_account_id_header_is_used_with_a_warning():
     with pytest.warns(DeprecationWarning, match="Account-ID"):
-        state = _apply({"Account-ID": "tenant-old"})
+        state = _apply({"Authorization": "Bearer abc", "Account-ID": "tenant-old"})
 
     assert state["ext_tenant_id"] == "tenant-old"
 
 
 def test_tenant_id_header_wins_over_account_id(recwarn):
-    state = _apply({"Tenant-ID": "tenant-new", "Account-ID": "tenant-old"})
+    state = _apply(
+        {
+            "Authorization": "Bearer abc",
+            "Tenant-ID": "tenant-new",
+            "Account-ID": "tenant-old",
+        }
+    )
 
     assert state["ext_tenant_id"] == "tenant-new"
     assert not any(issubclass(w.category, DeprecationWarning) for w in recwarn.list)

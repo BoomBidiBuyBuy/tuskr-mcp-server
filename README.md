@@ -104,9 +104,10 @@ TUSKR_BASE_URL=<Tuskr API base URL, default https://api.tuskr.live/api/tenant/>
 `TUSKR_BASE_URL` only needs changing to point the server at a different Tuskr
 API host, such as a mock in tests. Keep the trailing slash.
 
-In HTTP mode the `Authorization` and `Tenant-ID` headers of each request take
-precedence over `TUSKR_ACCESS_TOKEN` and `TUSKR_TENANT_ID`, so one server can
-serve several users with their own tokens.
+In HTTP mode the `Authorization: Bearer` header is required on each request and
+`TUSKR_ACCESS_TOKEN` is never used; the `Tenant-ID` header takes precedence over
+`TUSKR_TENANT_ID`, so one server can serve several users with their own tokens.
+The tenant ID may only contain letters, digits and hyphens.
 
 ## Command Line Parameters
 

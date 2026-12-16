@@ -9,6 +9,7 @@ import json
 
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import run_server_async
 
 import main
@@ -34,13 +35,14 @@ def test_in_process_client_falls_back_to_env(env, send):
     assert _credentials_sent(send) == ("tenant-from-env", "token-from-env")
 
 
-def test_http_headers_win_and_env_is_the_fallback(env, send):
+def test_http_headers_win_and_a_missing_authorization_is_rejected(env, send):
     # A real uvicorn server on a free loopback port, so the requests go through
     # the same HTTP stack and middleware as a deployed instance. Both calls
     # share one server: fastmcp's run state is bound to the first event loop,
     # so the server object cannot be started again under a second asyncio.run.
     headers = {"Authorization": "Bearer token-header", "Tenant-ID": "tenant-header"}
     sent = []
+    rejected = []
 
     async def call(url, client_headers):
         async with Client(StreamableHttpTransport(url, headers=client_headers)) as c:
@@ -50,14 +52,17 @@ def test_http_headers_win_and_env_is_the_fallback(env, send):
     async def run():
         async with run_server_async(main.mcp) as url:
             await call(url, headers)
-            await call(url, {})
+            try:
+                await call(url, {"Tenant-ID": "tenant-header"})
+            except ToolError as exc:
+                rejected.append(str(exc))
 
     asyncio.run(run())
 
-    assert sent == [
-        ("tenant-header", "token-header"),
-        ("tenant-from-env", "token-from-env"),
-    ]
+    assert sent == [("tenant-header", "token-header")]
+    assert len(rejected) == 1
+    assert "Bearer" in rejected[0]
+    send.assert_called_once()
 
 
 def test_service_description_resource():

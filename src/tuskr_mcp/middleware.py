@@ -3,6 +3,7 @@
 import logging
 import warnings
 
+from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 
 logger = logging.getLogger(__name__)
@@ -45,18 +46,22 @@ class UserTokenHandler(Middleware):
             await context.fastmcp_context.set_state("ext_tenant_id", None)
             return
 
-        # Read access token
+        # HTTP mode: the caller must bring their own Bearer token. The server's
+        # TUSKR_ACCESS_TOKEN is never used here, so a missing or malformed
+        # header is rejected instead of falling back to it.
         auth_header = headers.get("Authorization")
-        token = None
 
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.split(" ", 1)[1].strip()
-            if not token:
-                raise ValueError(
-                    "Unauthorized: Empty Bearer token",
-                )
-            # Never log the token itself: INFO logs end up in shared log stores.
-            logger.info("Got Bearer token from the Authorization header")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            raise ToolError(
+                "Unauthorized: an 'Authorization: Bearer <token>' header is required",
+            )
+        token = auth_header.split(" ", 1)[1].strip()
+        if not token:
+            raise ToolError(
+                "Unauthorized: Empty Bearer token",
+            )
+        # Never log the token itself: INFO logs end up in shared log stores.
+        logger.info("Got Bearer token from the Authorization header")
 
         await context.fastmcp_context.set_state("ext_access_token", token)
 
@@ -67,7 +72,7 @@ class UserTokenHandler(Middleware):
         tenant_header = headers.get("Tenant-ID")
         if tenant_header:
             tenant_id = tenant_header.strip()
-            logger.info(f"Got tenant id: {tenant_id}")
+            logger.debug(f"Got tenant id: {tenant_id}")
         else:
             legacy_header = headers.get("Account-ID")
             if legacy_header:
@@ -78,7 +83,7 @@ class UserTokenHandler(Middleware):
                     stacklevel=2,
                 )
                 tenant_id = legacy_header.strip()
-                logger.info(
+                logger.debug(
                     f"Got tenant id (via deprecated Account-ID header): {tenant_id}"
                 )
             else:
