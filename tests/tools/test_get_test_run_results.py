@@ -62,9 +62,49 @@ class TestGetTestRunResultsRequest:
     def test_status_list_becomes_comma_separated(self, env, send):
         _get_results(FakeContext(), test_run="run-1", status=["RETEST", "FAILED"])
 
-        # Tuskr documents `status` as a comma separated string, not a repeated
-        # or bracketed parameter like the filter[...] endpoints use.
+        # Verified live: this endpoint takes a comma separated string and
+        # answers a repeated or bracketed key with HTTP 500, unlike the
+        # filter[ids][] parameters of the list tools.
         assert send.call_args[0][1]["status"] == "RETEST,FAILED"
+
+    def test_filters_are_never_sent_as_repeated_keys(self, env, send):
+        _get_results(
+            FakeContext(),
+            test_run="run-1",
+            status=["FAILED", "RETEST"],
+            test_cases=["C-1", "C-2"],
+        )
+
+        body = send.call_args[0][1]
+        assert isinstance(body["status"], str)
+        assert isinstance(body["testCases"], str)
+        assert not {"status[]", "testCases[]"} & set(body)
+
+    def test_a_single_item_list_is_a_plain_string(self, env, send):
+        _get_results(
+            FakeContext(), test_run="run-1", status=["FAILED"], test_cases=["C-1"]
+        )
+
+        body = send.call_args[0][1]
+        assert (body["status"], body["testCases"]) == ("FAILED", "C-1")
+
+    def test_filters_keep_the_same_encoding_on_every_page(self, env, send):
+        send.side_effect = [
+            json.dumps({"data": [], "meta": {"pages": 2}}),
+            json.dumps({"data": [], "meta": {"pages": 2}}),
+        ]
+
+        _get_results(
+            FakeContext(),
+            test_run="run-1",
+            status=["FAILED", "RETEST"],
+            fetch_all_pages=True,
+        )
+
+        assert [call[0][1]["status"] for call in send.call_args_list] == [
+            "FAILED,RETEST",
+            "FAILED,RETEST",
+        ]
 
     def test_test_cases_list_becomes_comma_separated(self, env, send):
         _get_results(
