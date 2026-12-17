@@ -3,7 +3,7 @@
 from fastmcp import Context
 
 import tuskr_client
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
 from tuskr_mcp.server import mcp
 
 

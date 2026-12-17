@@ -237,6 +237,56 @@ class TestGetTestRunResultsPagination:
         )
 
 
+class TestGetTestRunResultsPartialPages:
+    """A bad page partway through must raise, never return the pages so far."""
+
+    def _fetch_all(self):
+        return _get_results(FakeContext(), test_run="run-1", fetch_all_pages=True)
+
+    def test_an_error_body_on_a_later_page_is_an_error(self, env, send):
+        send.side_effect = [
+            json.dumps({"data": [_result_row()], "meta": {"pages": 3}}),
+            json.dumps({"error": "Too many requests"}),
+        ]
+
+        with pytest.raises(ValueError, match="page 2") as raised:
+            self._fetch_all()
+
+        assert "Too many requests" in str(raised.value)
+        assert send.call_count == 2
+
+    def test_a_non_json_later_page_is_an_error(self, env, send):
+        send.side_effect = [
+            json.dumps({"data": [_result_row()], "meta": {"pages": 3}}),
+            "502 Bad Gateway",
+        ]
+
+        with pytest.raises(ValueError, match="page 2") as raised:
+            self._fetch_all()
+
+        assert "502 Bad Gateway" in str(raised.value)
+
+    def test_a_later_page_without_a_data_list_is_an_error(self, env, send):
+        send.side_effect = [
+            json.dumps({"data": [_result_row()], "meta": {"pages": 2}}),
+            json.dumps({"meta": {"pages": 2}}),
+        ]
+
+        with pytest.raises(ValueError, match="page 2"):
+            self._fetch_all()
+
+    @pytest.mark.parametrize("pages", ["3", 2.5, 0, -1, True, None])
+    def test_a_meta_pages_that_is_not_a_positive_int_is_an_error(
+        self, env, send, pages
+    ):
+        send.return_value = json.dumps({"data": [], "meta": {"pages": pages}})
+
+        with pytest.raises(ValueError, match="page 1"):
+            self._fetch_all()
+
+        send.assert_called_once()
+
+
 class TestPathEscaping:
     """The run ID is model input and must stay one path segment."""
 

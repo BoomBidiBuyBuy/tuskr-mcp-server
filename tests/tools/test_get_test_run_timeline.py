@@ -378,21 +378,41 @@ class TestGetTestRunTimelineErrorBodies:
             {"error": "not found"}
         )
 
-    def test_a_broken_later_page_stops_the_walk_and_keeps_page_one(self, env, send):
+    def test_an_error_body_on_a_later_page_is_an_error_not_a_summary(self, env, send):
+        send.side_effect = [
+            _results([_ROWS[0]], pages=3),
+            json.dumps({"error": "Too many requests"}),
+        ]
+
+        with pytest.raises(ValueError, match="page 2") as raised:
+            _timeline(FakeContext(), test_run=RUN)
+
+        assert "Too many requests" in str(raised.value)
+        # The walk stops: page 3 and the run fetch are never requested.
+        assert send.call_count == 2
+
+    def test_a_non_json_later_page_is_an_error_not_a_summary(self, env, send):
         send.side_effect = [
             _results([_ROWS[0]], pages=3),
             "502 Bad Gateway",
-            _run_body(),
         ]
 
-        result = json.loads(_timeline(FakeContext(), test_run=RUN))
+        with pytest.raises(ValueError, match="page 2") as raised:
+            _timeline(FakeContext(), test_run=RUN)
 
-        # Page 3 is never requested: the walk breaks, and the run fetch is the
-        # third and last call.
-        assert send.call_count == 3
-        assert result["casesExecuted"] == 1
-        assert result["totalExecutionEvents"] == 2
-        assert result["runMetadataAvailable"] is True
+        assert "502 Bad Gateway" in str(raised.value)
+        assert send.call_count == 2
+
+    @pytest.mark.parametrize("pages", ["3", 2.5, 0, -1, True, None])
+    def test_a_meta_pages_that_is_not_a_positive_int_is_an_error(
+        self, env, send, pages
+    ):
+        send.return_value = json.dumps({"data": [], "meta": {"pages": pages}})
+
+        with pytest.raises(ValueError, match="page 1"):
+            _timeline(FakeContext(), test_run=RUN)
+
+        send.assert_called_once()
 
 
 class TestPathEscaping:

@@ -31,9 +31,10 @@ from datetime import UTC, datetime
 from fastmcp import Context
 
 import tuskr_client
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
+from tuskr_mcp.helpers.paging import read_page
+from tuskr_mcp.helpers.url_path import segment
 from tuskr_mcp.server import mcp
-from tuskr_mcp.url_path import segment
 
 # Run fields carried through when the run object is available. The raw object
 # also embeds the entire project (counts, key sequences, timestamps) and the
@@ -294,14 +295,12 @@ async def get_test_run_timeline(
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         return first_page
 
-    rows = payload["data"]
-    meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
-    for page_number in range(2, meta.get("pages", 1) + 1):
-        try:
-            more = json.loads(fetch_page(page_number))
-        except (TypeError, ValueError):
-            break
-        rows.extend(more.get("data", []))
+    # A bad later page raises: a window and counts built from the pages already
+    # read would pass for the whole run.
+    rows, pages = read_page(first_page, 1, "data")
+    for page_number in range(2, pages + 1):
+        more, _ = read_page(fetch_page(page_number), page_number, "data")
+        rows.extend(more)
 
     summary, first, last = summarise_executions(
         rows,
