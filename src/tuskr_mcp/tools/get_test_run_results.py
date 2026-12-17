@@ -27,7 +27,13 @@ _RESULT_TEST_CASE_FIELDS = ("id", "key", "name", "testRunTestCases")
 
 
 def as_csv(value):
-    """Render a str-or-list argument in the comma separated form Tuskr expects.
+    """Render a str-or-list argument as the comma separated string this endpoint takes.
+
+    Checked live: `status` and `testCases` on the results endpoint accept
+    comma-separated values, and answer a repeated `status[]` or `testCases[]`
+    key with HTTP 500 (`params.status.split is not a function`). That is the
+    opposite of the `filter[ids][]` parameters on the list tools, which need
+    repeated keys. Do not "align" the two.
 
     Returns None for an absent value so the caller can leave the query
     parameter out entirely rather than sending an empty filter.
@@ -101,9 +107,12 @@ async def get_test_run_results(
         status: a result status key, or a list of them, e.g. 'FAILED' or
             ['RETEST', 'FAILED']. Only test cases whose current status is one
             of these are returned. Status keys are configured per tenant, so
-            use the keys defined in your own Tuskr account.
+            use the keys defined in your own Tuskr account. The endpoint
+            accepts several keys as one comma-separated value, which is how a
+            list is sent.
         test_cases: a test case ID, key or name, or a list of them. Only the
-            matching test cases are returned.
+            matching test cases are returned. As with status, a list is sent
+            as one comma-separated value.
         page: page number to fetch, 100 records per page. Default is 1.
             Ignored when fetch_all_pages is True.
         fetch_all_pages: if True, walks every page and returns the combined
