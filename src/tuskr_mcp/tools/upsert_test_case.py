@@ -2,13 +2,13 @@
 
 import json
 from typing import Any
-from urllib.parse import quote
 
 from fastmcp import Context
 
 import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.server import mcp
+from tuskr_mcp.url_path import segment
 
 # How much of an unexpected response body an error message quotes.
 _BODY_SNIPPET_LENGTH = 200
@@ -208,7 +208,7 @@ async def upsert_test_case(
 
     def read_references(case_id: str) -> list[str]:
         raw = tuskr_client.send(
-            f"test-case/{quote(case_id, safe='')}",
+            f"test-case/{segment(case_id, 'case_id')}",
             {},
             tuskr_client.RequestMethod.GET,
             ext_tenant_id=tenant_id,

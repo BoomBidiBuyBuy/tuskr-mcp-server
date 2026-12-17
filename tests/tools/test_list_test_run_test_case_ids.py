@@ -114,3 +114,22 @@ class TestListTestRunTestCaseIds:
         kwargs = send.call_args[1]
         assert kwargs["ext_tenant_id"] == "tenant-from-env"
         assert kwargs["ext_access_token"] == "token-from-env"
+
+
+class TestPathEscaping:
+    """The resolved run ID comes from a Tuskr response and is not trusted."""
+
+    def test_a_traversal_value_is_encoded(self, env, send, mocker):
+        mocker.patch.object(module, "resolve_test_run", return_value="../x")
+
+        _list_ids(FakeContext(), test_run="R-1", project=PROJECT)
+
+        assert send.call_args[0][0] == "test-run/..%2Fx/test-cases"
+
+    def test_a_dot_segment_is_rejected_before_sending(self, env, send, mocker):
+        mocker.patch.object(module, "resolve_test_run", return_value="..")
+
+        with pytest.raises(ValueError, match="test_run must be an ID"):
+            _list_ids(FakeContext(), test_run="R-1", project=PROJECT)
+
+        send.assert_not_called()

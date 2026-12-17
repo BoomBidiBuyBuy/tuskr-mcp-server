@@ -552,3 +552,30 @@ class TestUpsertTestCaseReferencesByExternalId:
         _upsert(FakeContext(), project="Sandbox", external_id="ext-1")
 
         assert send.call_count == 1
+
+
+class TestPathEscaping:
+    """The references read puts the case ID in the path."""
+
+    def test_a_traversal_value_is_encoded(self, env, send):
+        send.side_effect = [_case([], case_id="../x"), "{}"]
+
+        _upsert(
+            FakeContext(),
+            project="Sandbox",
+            test_case_id="../x",
+            references=["PROJ-2"],
+        )
+
+        assert send.call_args_list[0][0][0] == "test-case/..%2Fx"
+
+    def test_a_dot_segment_is_rejected_before_sending(self, env, send):
+        with pytest.raises(ValueError, match="case_id must be an ID"):
+            _upsert(
+                FakeContext(),
+                project="Sandbox",
+                test_case_id="..",
+                references=["PROJ-2"],
+            )
+
+        send.assert_not_called()

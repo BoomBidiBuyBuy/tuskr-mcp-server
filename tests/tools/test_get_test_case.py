@@ -215,3 +215,20 @@ class TestLookupById:
 
         with pytest.raises(ValueError, match="unexpected response"):
             _get_case(test_case=CASE_UUID)
+
+
+class TestPathEscaping:
+    """Only UUIDs reach the by-ID path, but the path must not trust that."""
+
+    def test_a_traversal_value_is_encoded(self, env, send):
+        send.return_value = json.dumps({"id": "../../project"})
+
+        module._find_by_id("../../project", "project-1", "t", "a")
+
+        assert send.call_args[0][0] == "test-case/..%2F..%2Fproject"
+
+    def test_a_dot_segment_is_rejected_before_sending(self, env, send):
+        with pytest.raises(ValueError, match="test_case must be an ID"):
+            module._find_by_id("..", "project-1", "t", "a")
+
+        send.assert_not_called()

@@ -5,6 +5,7 @@ from fastmcp import Context
 import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.server import mcp
+from tuskr_mcp.url_path import segment
 
 _INCLUSION_TYPES = ("ALL", "SPECIFIC")
 
@@ -96,7 +97,7 @@ async def update_test_run(
     # The run ID goes in the URL and again beside `data`, not inside it. Without
     # the top-level id Tuskr answers HTTP 500 with an undefined-id error.
     return tuskr_client.send(
-        f"test-run/{test_run}",
+        f"test-run/{segment(test_run, 'test_run')}",
         data,
         tuskr_client.RequestMethod.PUT,
         ext_tenant_id=tenant_id,

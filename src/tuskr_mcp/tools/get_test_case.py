@@ -13,6 +13,7 @@ from fastmcp import Context
 import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.server import mcp
+from tuskr_mcp.url_path import segment
 
 # Fields left out of the case unless the caller asks for the history. Both grow
 # without bound: resultHistory gains an entry per execution for the life of the
@@ -121,7 +122,7 @@ def _find_by_key_or_name(test_case, project, tenant_id, access_token):
 
 def _find_by_id(test_case, project, tenant_id, access_token):
     raw = tuskr_client.send(
-        f"test-case/{test_case}",
+        f"test-case/{segment(test_case, 'test_case')}",
         {},
         tuskr_client.RequestMethod.GET,
         ext_tenant_id=tenant_id,

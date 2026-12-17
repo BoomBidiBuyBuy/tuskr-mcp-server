@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import tuskr_client
 from tests.helpers import FakeContext, call_tool
 from tuskr_mcp.tools import get_test_run_results as module
@@ -233,3 +235,20 @@ class TestGetTestRunResultsPagination:
             _get_results(FakeContext(), test_run="run-1", fetch_all_pages=True)
             == "502 Bad Gateway"
         )
+
+
+class TestPathEscaping:
+    """The run ID is model input and must stay one path segment."""
+
+    def test_a_traversal_value_is_encoded(self, env, send):
+        send.return_value = json.dumps({"rows": [], "meta": {"pages": 1}})
+
+        _get_results(FakeContext(), test_run="../../project")
+
+        assert send.call_args[0][0] == "test-run/..%2F..%2Fproject/results"
+
+    def test_a_dot_segment_is_rejected_before_sending(self, env, send):
+        with pytest.raises(ValueError, match="test_run must be an ID"):
+            _get_results(FakeContext(), test_run="..")
+
+        send.assert_not_called()
