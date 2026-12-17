@@ -200,6 +200,68 @@ class TestListTestRunsTrimming:
         assert "passwordResetTokenExpiresAt" not in raw
 
 
+class TestFilterIncompletePartialPages:
+    """A bad page partway through must raise, not return a short list."""
+
+    @pytest.fixture(autouse=True)
+    def _creds(self, monkeypatch):
+        monkeypatch.setenv("TUSKR_TENANT_ID", "tenant-1")
+        monkeypatch.setenv("TUSKR_ACCESS_TOKEN", "token-1")
+
+    @staticmethod
+    def _page_one(pages=3):
+        return json.dumps(
+            {
+                "rows": [{"id": "run-1", "key": "TR-1", "percentDone": 10}],
+                "meta": {"pages": pages},
+            }
+        )
+
+    def _walk(self):
+        return _run_tool(FakeContext(), filter_project="p", filter_incomplete=True)
+
+    def test_an_error_body_on_a_later_page_is_an_error(self, mocker):
+        send = mocker.patch(
+            "tuskr_client.send",
+            side_effect=[self._page_one(), json.dumps({"error": "Too many requests"})],
+        )
+
+        with pytest.raises(ValueError, match="page 2") as raised:
+            self._walk()
+
+        assert "Too many requests" in str(raised.value)
+        assert send.call_count == 2
+
+    def test_a_non_json_later_page_is_an_error(self, mocker):
+        mocker.patch(
+            "tuskr_client.send",
+            side_effect=[self._page_one(), "502 Bad Gateway"],
+        )
+
+        with pytest.raises(ValueError, match="page 2") as raised:
+            self._walk()
+
+        assert "502 Bad Gateway" in str(raised.value)
+
+    def test_a_first_page_without_rows_is_an_error_not_an_empty_list(self, mocker):
+        mocker.patch(
+            "tuskr_client.send",
+            return_value=json.dumps({"error": "Too many requests"}),
+        )
+
+        with pytest.raises(ValueError, match="page 1"):
+            self._walk()
+
+    @pytest.mark.parametrize("pages", ["3", 2.5, 0, -1, True, None])
+    def test_a_meta_pages_that_is_not_a_positive_int_is_an_error(self, mocker, pages):
+        send = mocker.patch("tuskr_client.send", return_value=self._page_one(pages))
+
+        with pytest.raises(ValueError, match="page 1"):
+            self._walk()
+
+        send.assert_called_once()
+
+
 class TestFilterIds:
     """filter_ids reaches Tuskr as a repeated filter[ids][] query key."""
 

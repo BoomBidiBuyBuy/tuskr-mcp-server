@@ -3,7 +3,7 @@ import json
 import pytest
 
 import tuskr_client
-from tuskr_mcp.run_lookup import resolve_test_run
+from tuskr_mcp.helpers.run_lookup import resolve_test_run
 
 UUID = "258deaae-1c2d-4e3f-8a9b-0c1d2e3f4a5b"
 

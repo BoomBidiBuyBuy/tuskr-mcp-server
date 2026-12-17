@@ -6,9 +6,9 @@ from typing import Any
 from fastmcp import Context
 
 import tuskr_client
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
+from tuskr_mcp.helpers.url_path import segment
 from tuskr_mcp.server import mcp
-from tuskr_mcp.url_path import segment
 
 # How much of an unexpected response body an error message quotes.
 _BODY_SNIPPET_LENGTH = 200

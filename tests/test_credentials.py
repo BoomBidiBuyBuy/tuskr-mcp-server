@@ -4,7 +4,7 @@ import inspect
 from fastmcp import Context
 
 from tests.helpers import FakeContext
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
 
 
 def _resolve(state=None):

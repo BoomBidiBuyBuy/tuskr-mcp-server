@@ -11,9 +11,9 @@ import uuid
 from fastmcp import Context
 
 import tuskr_client
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
+from tuskr_mcp.helpers.url_path import segment
 from tuskr_mcp.server import mcp
-from tuskr_mcp.url_path import segment
 
 # Fields left out of the case unless the caller asks for the history. Both grow
 # without bound: resultHistory gains an entry per execution for the life of the

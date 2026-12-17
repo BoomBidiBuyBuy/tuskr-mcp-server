@@ -1,6 +1,6 @@
 import pytest
 
-from tuskr_mcp.url_path import segment
+from tuskr_mcp.helpers.url_path import segment
 
 
 class TestSegment:

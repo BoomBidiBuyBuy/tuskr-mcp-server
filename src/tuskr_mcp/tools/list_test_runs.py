@@ -10,7 +10,8 @@ import json
 from fastmcp import Context
 
 import tuskr_client
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
+from tuskr_mcp.helpers.paging import read_page
 from tuskr_mcp.server import mcp
 
 # Identifying fields kept from a Tuskr user object. The raw object also carries
@@ -141,8 +142,8 @@ async def list_test_runs(
             ext_tenant_id=tenant_id,
             ext_access_token=access_token,
         )
-        data = json.loads(raw)
-        rows = data.get("rows", [])
+        # A bad page raises: a short list must not pass for the full answer.
+        rows, pages = read_page(raw, current_page, "rows")
         for run in rows:
             percent = run.get("percentDone", 100)
             if percent < 100:
@@ -159,8 +160,7 @@ async def list_test_runs(
                         "status": run.get("status"),
                     }
                 )
-        meta = data.get("meta", {})
-        if current_page >= meta.get("pages", 1):
+        if current_page >= pages:
             break
         current_page += 1
 

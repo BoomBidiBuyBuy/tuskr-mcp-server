@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from tuskr_mcp import attachments
+from tuskr_mcp.helpers import attachments
 
 
 @pytest.fixture

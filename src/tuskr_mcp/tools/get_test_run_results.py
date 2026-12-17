@@ -10,9 +10,10 @@ import json
 from fastmcp import Context
 
 import tuskr_client
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
+from tuskr_mcp.helpers.paging import read_page
+from tuskr_mcp.helpers.url_path import segment
 from tuskr_mcp.server import mcp
-from tuskr_mcp.url_path import segment
 
 # Fields kept from the nested testCase object of a result row. The raw object
 # is the whole test case, and two of its fields grow without bound:
@@ -150,11 +151,12 @@ async def get_test_run_results(
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         return first
 
-    rows = payload["data"]
-    meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
-    for page_number in range(2, meta.get("pages", 1) + 1):
-        more = json.loads(fetch(page_number))
-        rows.extend(more.get("data", []))
+    # A bad later page raises: the combined rows would otherwise look complete.
+    rows, pages = read_page(first, 1, "data")
+    meta = payload.get("meta") or {}
+    for page_number in range(2, pages + 1):
+        more, _ = read_page(fetch(page_number), page_number, "data")
+        rows.extend(more)
 
     if trim_response:
         rows = [trim_result_row(row) for row in rows]

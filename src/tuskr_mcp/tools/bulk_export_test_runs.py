@@ -10,7 +10,7 @@ import json
 from fastmcp import Context
 
 import tuskr_client
-from tuskr_mcp import credentials
+from tuskr_mcp.helpers import credentials
 from tuskr_mcp.server import mcp
 
 # Fields kept from each test case nested in an exported run. The raw case row
