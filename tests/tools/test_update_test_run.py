@@ -166,3 +166,18 @@ class TestUpdateTestRunCredentials:
         _update_run(FakeContext(), test_cases=[CASE_A])
 
         assert send.call_args[1]["ext_tenant_id"] == "tenant-legacy"
+
+
+class TestPathEscaping:
+    """The run ID is model input; a PUT must never leave test-run/<id>."""
+
+    def test_a_traversal_value_is_encoded(self, env, send):
+        _update_run(FakeContext(), test_run="../../project", test_cases=[CASE_A])
+
+        assert send.call_args[0][0] == "test-run/..%2F..%2Fproject"
+
+    def test_a_dot_segment_is_rejected_before_sending(self, env, send):
+        with pytest.raises(ValueError, match="test_run must be an ID"):
+            _update_run(FakeContext(), test_run="..", test_cases=[CASE_A])
+
+        send.assert_not_called()

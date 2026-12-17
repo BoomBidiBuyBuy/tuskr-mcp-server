@@ -5,6 +5,7 @@ from fastmcp import Context
 import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.server import mcp
+from tuskr_mcp.url_path import segment
 
 
 @mcp.tool
@@ -46,7 +47,7 @@ async def get_test_run_details(
     tenant_id, access_token = await credentials.resolve(ctx)
 
     return tuskr_client.send(
-        f"test-run/{test_run}/details",
+        f"test-run/{segment(test_run, 'test_run')}/details",
         {},
         tuskr_client.RequestMethod.GET,
         ext_tenant_id=tenant_id,

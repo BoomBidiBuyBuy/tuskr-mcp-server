@@ -6,6 +6,7 @@ import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.run_lookup import resolve_test_run
 from tuskr_mcp.server import mcp
+from tuskr_mcp.url_path import segment
 
 
 @mcp.tool
@@ -44,7 +45,7 @@ async def list_test_run_test_case_ids(
     test_run_id = resolve_test_run(test_run, project, tenant_id, access_token)
 
     return tuskr_client.send(
-        f"test-run/{test_run_id}/test-cases",
+        f"test-run/{segment(test_run_id, 'test_run')}/test-cases",
         {"projectId": project},
         tuskr_client.RequestMethod.GET,
         ext_tenant_id=tenant_id,

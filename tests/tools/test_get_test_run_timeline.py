@@ -1,6 +1,8 @@
 import json
 from datetime import datetime
 
+import pytest
+
 import tuskr_client
 from tests.helpers import FakeContext, call_tool
 from tuskr_mcp.tools import get_test_run_timeline as module
@@ -391,3 +393,24 @@ class TestGetTestRunTimelineErrorBodies:
         assert result["casesExecuted"] == 1
         assert result["totalExecutionEvents"] == 2
         assert result["runMetadataAvailable"] is True
+
+
+class TestPathEscaping:
+    """The run ID is model input and must stay one path segment."""
+
+    def test_a_traversal_value_is_encoded_in_both_requests(self, env, send):
+        send.side_effect = [_results([_row("C-1")]), _run_body()]
+
+        _timeline(FakeContext(), test_run="../../project")
+
+        actions = [call[0][0] for call in send.call_args_list]
+        assert actions == [
+            "test-run/..%2F..%2Fproject/results",
+            "test-run/..%2F..%2Fproject",
+        ]
+
+    def test_a_dot_segment_is_rejected_before_sending(self, env, send):
+        with pytest.raises(ValueError, match="test_run must be an ID"):
+            _timeline(FakeContext(), test_run="..")
+
+        send.assert_not_called()

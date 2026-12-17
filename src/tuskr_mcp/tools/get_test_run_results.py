@@ -12,6 +12,7 @@ from fastmcp import Context
 import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.server import mcp
+from tuskr_mcp.url_path import segment
 
 # Fields kept from the nested testCase object of a result row. The raw object
 # is the whole test case, and two of its fields grow without bound:
@@ -129,7 +130,7 @@ async def get_test_run_results(
 
     def fetch(page_number):
         return tuskr_client.send(
-            f"test-run/{test_run}/results",
+            f"test-run/{segment(test_run, 'test_run')}/results",
             {"page": page_number, **params},
             tuskr_client.RequestMethod.GET,
             ext_tenant_id=tenant_id,

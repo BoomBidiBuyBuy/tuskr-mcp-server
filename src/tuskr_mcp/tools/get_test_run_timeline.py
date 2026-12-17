@@ -33,6 +33,7 @@ from fastmcp import Context
 import tuskr_client
 from tuskr_mcp import credentials
 from tuskr_mcp.server import mcp
+from tuskr_mcp.url_path import segment
 
 # Run fields carried through when the run object is available. The raw object
 # also embeds the entire project (counts, key sequences, timestamps) and the
@@ -203,7 +204,7 @@ def fetch_run(test_run_id, tenant_id, access_token):
     """
     try:
         raw = tuskr_client.send(
-            f"test-run/{test_run_id}",
+            f"test-run/{segment(test_run_id, 'test_run')}",
             {},
             tuskr_client.RequestMethod.GET,
             ext_tenant_id=tenant_id,
@@ -277,7 +278,7 @@ async def get_test_run_timeline(
 
     def fetch_page(page_number):
         return tuskr_client.send(
-            f"test-run/{test_run}/results",
+            f"test-run/{segment(test_run, 'test_run')}/results",
             {"page": page_number},
             tuskr_client.RequestMethod.GET,
             ext_tenant_id=tenant_id,
