@@ -35,7 +35,7 @@ async def set_test_run_lock(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "test-run/set-lock",
         body,
         tuskr_client.RequestMethod.POST,

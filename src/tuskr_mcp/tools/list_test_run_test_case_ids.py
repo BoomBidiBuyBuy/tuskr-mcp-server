@@ -42,9 +42,9 @@ async def list_test_run_test_case_ids(
     """
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    test_run_id = resolve_test_run(test_run, project, tenant_id, access_token)
+    test_run_id = await resolve_test_run(test_run, project, tenant_id, access_token)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         f"test-run/{segment(test_run_id, 'test_run')}/test-cases",
         {"projectId": project},
         tuskr_client.RequestMethod.GET,

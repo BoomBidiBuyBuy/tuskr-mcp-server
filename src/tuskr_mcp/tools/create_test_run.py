@@ -52,7 +52,7 @@ async def create_test_run(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "test-run",
         body,
         tuskr_client.RequestMethod.POST,

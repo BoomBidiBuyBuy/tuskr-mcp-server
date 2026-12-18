@@ -46,7 +46,7 @@ async def get_test_run_details(
     """
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         f"test-run/{segment(test_run, 'test_run')}/details",
         {},
         tuskr_client.RequestMethod.GET,

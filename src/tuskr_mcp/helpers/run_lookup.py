@@ -20,7 +20,7 @@ def _is_uuid(value):
     return True
 
 
-def _list_rows(filter_field, value, project, tenant_id, access_token):
+async def _list_rows(filter_field, value, project, tenant_id, access_token):
     """Return every row of `GET test-run` for one project and one filter.
 
     `filter[key]` and `filter[name]` are contains-matches, so a single value can
@@ -30,7 +30,7 @@ def _list_rows(filter_field, value, project, tenant_id, access_token):
     rows = []
     page = 1
     while True:
-        raw = tuskr_client.send(
+        raw = await tuskr_client.send_async(
             "test-run",
             {
                 "page": page,
@@ -66,7 +66,7 @@ def _ids(rows):
     return list(dict.fromkeys(row["id"] for row in rows if row.get("id")))
 
 
-def resolve_test_run(test_run, project, tenant_id, access_token):
+async def resolve_test_run(test_run, project, tenant_id, access_token):
     """Return the UUID of the run named by `test_run` inside `project`.
 
     A UUID is returned unchanged without a request. Anything else is matched by
@@ -77,17 +77,11 @@ def resolve_test_run(test_run, project, tenant_id, access_token):
         return test_run
 
     wanted = test_run.casefold()
-    ids = _ids(
-        row
-        for row in _list_rows("key", test_run, project, tenant_id, access_token)
-        if str(row.get("key", "")).casefold() == wanted
-    )
+    rows = await _list_rows("key", test_run, project, tenant_id, access_token)
+    ids = _ids(row for row in rows if str(row.get("key", "")).casefold() == wanted)
     if not ids:
-        ids = _ids(
-            row
-            for row in _list_rows("name", test_run, project, tenant_id, access_token)
-            if row.get("name") == test_run
-        )
+        rows = await _list_rows("name", test_run, project, tenant_id, access_token)
+        ids = _ids(row for row in rows if row.get("name") == test_run)
 
     if not ids:
         raise ValueError(

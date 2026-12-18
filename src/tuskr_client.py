@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import re
@@ -180,3 +181,14 @@ def send(
         )
 
     return response.text
+
+
+async def send_async(*args, **kwargs):
+    """Run `send` in a worker thread so a blocking HTTP call cannot stall the event loop.
+
+    `send` is synchronous (it uses `requests`), so awaiting it directly from an
+    async tool would hold up every other session on the loop for the length of
+    the request. `send` is looked up in the module at call time, so tests that
+    patch `tuskr_client.send` or `requests.get/post/put/delete` still apply.
+    """
+    return await asyncio.to_thread(send, *args, **kwargs)

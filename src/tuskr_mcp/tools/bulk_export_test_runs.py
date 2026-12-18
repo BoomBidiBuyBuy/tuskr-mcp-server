@@ -173,7 +173,7 @@ async def bulk_export_test_runs(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    raw = tuskr_client.send(
+    raw = await tuskr_client.send_async(
         "test-run/bulk-export",
         {"page": page, **params},
         tuskr_client.RequestMethod.GET,

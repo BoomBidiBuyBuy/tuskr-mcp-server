@@ -74,7 +74,7 @@ async def add_test_case(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "test-case",
         body,
         tuskr_client.RequestMethod.POST,

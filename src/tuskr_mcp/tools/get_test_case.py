@@ -47,7 +47,7 @@ def _parse(raw):
         return None
 
 
-def _list_rows(filter_field, value, project, tenant_id, access_token):
+async def _list_rows(filter_field, value, project, tenant_id, access_token):
     """Return every row of `GET test-case` for one project and one filter.
 
     `filter[key]` and `filter[name]` are contains-matches, so a single value can
@@ -57,7 +57,7 @@ def _list_rows(filter_field, value, project, tenant_id, access_token):
     rows = []
     page = 1
     while True:
-        raw = tuskr_client.send(
+        raw = await tuskr_client.send_async(
             "test-case",
             {
                 "page": page,
@@ -96,19 +96,13 @@ def _unique(rows, test_case, project):
     return next(iter(by_id.values()), None)
 
 
-def _find_by_key_or_name(test_case, project, tenant_id, access_token):
+async def _find_by_key_or_name(test_case, project, tenant_id, access_token):
     wanted = test_case.casefold()
-    rows = [
-        row
-        for row in _list_rows("key", test_case, project, tenant_id, access_token)
-        if str(row.get("key", "")).casefold() == wanted
-    ]
+    found = await _list_rows("key", test_case, project, tenant_id, access_token)
+    rows = [row for row in found if str(row.get("key", "")).casefold() == wanted]
     if not rows:
-        rows = [
-            row
-            for row in _list_rows("name", test_case, project, tenant_id, access_token)
-            if row.get("name") == test_case
-        ]
+        found = await _list_rows("name", test_case, project, tenant_id, access_token)
+        rows = [row for row in found if row.get("name") == test_case]
 
     case = _unique(rows, test_case, project)
     if case is None:
@@ -120,8 +114,8 @@ def _find_by_key_or_name(test_case, project, tenant_id, access_token):
     return case
 
 
-def _find_by_id(test_case, project, tenant_id, access_token):
-    raw = tuskr_client.send(
+async def _find_by_id(test_case, project, tenant_id, access_token):
+    raw = await tuskr_client.send_async(
         f"test-case/{segment(test_case, 'test_case')}",
         {},
         tuskr_client.RequestMethod.GET,
@@ -177,9 +171,9 @@ async def get_test_case(
     tenant_id, access_token = await credentials.resolve(ctx)
 
     if _is_uuid(test_case):
-        case = _find_by_id(test_case, project, tenant_id, access_token)
+        case = await _find_by_id(test_case, project, tenant_id, access_token)
     else:
-        case = _find_by_key_or_name(test_case, project, tenant_id, access_token)
+        case = await _find_by_key_or_name(test_case, project, tenant_id, access_token)
 
     if not include_history:
         case = {key: value for key, value in case.items() if key not in _HISTORY_FIELDS}

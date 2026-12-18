@@ -43,7 +43,7 @@ async def archive_test_runs(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "test-run/archive",
         body,
         tuskr_client.RequestMethod.POST,

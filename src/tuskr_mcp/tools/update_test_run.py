@@ -96,7 +96,7 @@ async def update_test_run(
 
     # The run ID goes in the URL and again beside `data`, not inside it. Without
     # the top-level id Tuskr answers HTTP 500 with an undefined-id error.
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         f"test-run/{segment(test_run, 'test_run')}",
         data,
         tuskr_client.RequestMethod.PUT,

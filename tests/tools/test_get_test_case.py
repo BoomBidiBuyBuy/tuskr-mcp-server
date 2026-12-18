@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -223,12 +224,12 @@ class TestPathEscaping:
     def test_a_traversal_value_is_encoded(self, env, send):
         send.return_value = json.dumps({"id": "../../project"})
 
-        module._find_by_id("../../project", "project-1", "t", "a")
+        asyncio.run(module._find_by_id("../../project", "project-1", "t", "a"))
 
         assert send.call_args[0][0] == "test-case/..%2F..%2Fproject"
 
     def test_a_dot_segment_is_rejected_before_sending(self, env, send):
         with pytest.raises(ValueError, match="test_case must be an ID"):
-            module._find_by_id("..", "project-1", "t", "a")
+            asyncio.run(module._find_by_id("..", "project-1", "t", "a"))
 
         send.assert_not_called()

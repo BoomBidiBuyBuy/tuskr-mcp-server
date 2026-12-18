@@ -138,8 +138,8 @@ async def get_test_run_results(
     # Resolve credentials once up front so we don't re-await on every page.
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    def fetch(page_number):
-        return tuskr_client.send(
+    async def fetch(page_number):
+        return await tuskr_client.send_async(
             f"test-run/{segment(test_run, 'test_run')}/results",
             {"page": page_number, **params},
             tuskr_client.RequestMethod.GET,
@@ -148,10 +148,10 @@ async def get_test_run_results(
         )
 
     if not fetch_all_pages:
-        raw = fetch(page)
+        raw = await fetch(page)
         return trim_results(raw) if trim_response else raw
 
-    first = fetch(1)
+    first = await fetch(1)
     try:
         payload = json.loads(first)
     except (TypeError, ValueError):
@@ -164,7 +164,7 @@ async def get_test_run_results(
     rows, pages = read_page(first, 1, "data")
     meta = payload.get("meta") or {}
     for page_number in range(2, pages + 1):
-        more, _ = read_page(fetch(page_number), page_number, "data")
+        more, _ = read_page(await fetch(page_number), page_number, "data")
         rows.extend(more)
 
     if trim_response:

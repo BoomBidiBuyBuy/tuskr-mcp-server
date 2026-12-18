@@ -79,7 +79,7 @@ async def create_project(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "project",
         body,
         tuskr_client.RequestMethod.POST,

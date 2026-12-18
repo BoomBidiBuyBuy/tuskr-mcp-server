@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -17,7 +18,7 @@ def _run(run_id, key, name="Some run"):
 
 
 def _resolve(test_run, project="project-1"):
-    return resolve_test_run(test_run, project, "tenant-1", "token-1")
+    return asyncio.run(resolve_test_run(test_run, project, "tenant-1", "token-1"))
 
 
 class TestResolveTestRun:
