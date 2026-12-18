@@ -195,7 +195,7 @@ def summarise_executions(rows, test_run_id, include_daily_breakdown):
     return summary, first, last
 
 
-def fetch_run(test_run_id, tenant_id, access_token):
+async def fetch_run(test_run_id, tenant_id, access_token):
     """Fetch the run object itself, or None when it is not retrievable.
 
     The results endpoint carries no run metadata, so createdAt and lockedAt
@@ -204,7 +204,7 @@ def fetch_run(test_run_id, tenant_id, access_token):
     run object, so a missing one degrades the answer instead of killing it.
     """
     try:
-        raw = tuskr_client.send(
+        raw = await tuskr_client.send_async(
             f"test-run/{segment(test_run_id, 'test_run')}",
             {},
             tuskr_client.RequestMethod.GET,
@@ -277,8 +277,8 @@ async def get_test_run_timeline(
     """
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    def fetch_page(page_number):
-        return tuskr_client.send(
+    async def fetch_page(page_number):
+        return await tuskr_client.send_async(
             f"test-run/{segment(test_run, 'test_run')}/results",
             {"page": page_number},
             tuskr_client.RequestMethod.GET,
@@ -286,7 +286,7 @@ async def get_test_run_timeline(
             ext_access_token=access_token,
         )
 
-    first_page = fetch_page(1)
+    first_page = await fetch_page(1)
     try:
         payload = json.loads(first_page)
     except (TypeError, ValueError):
@@ -299,7 +299,7 @@ async def get_test_run_timeline(
     # read would pass for the whole run.
     rows, pages = read_page(first_page, 1, "data")
     for page_number in range(2, pages + 1):
-        more, _ = read_page(fetch_page(page_number), page_number, "data")
+        more, _ = read_page(await fetch_page(page_number), page_number, "data")
         rows.extend(more)
 
     summary, first, last = summarise_executions(
@@ -310,7 +310,7 @@ async def get_test_run_timeline(
 
     result = {"testRunId": test_run, **summary}
 
-    run = fetch_run(test_run, tenant_id, access_token)
+    run = await fetch_run(test_run, tenant_id, access_token)
     if run is None:
         result["runMetadataAvailable"] = False
         return json.dumps(result)

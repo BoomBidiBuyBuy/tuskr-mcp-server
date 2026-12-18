@@ -47,7 +47,7 @@ async def list_test_suites(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "test-suite",
         params,
         tuskr_client.RequestMethod.GET,

@@ -181,7 +181,7 @@ async def list_test_cases(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    raw = tuskr_client.send(
+    raw = await tuskr_client.send_async(
         "test-case",
         {"page": page, **params},
         tuskr_client.RequestMethod.GET,

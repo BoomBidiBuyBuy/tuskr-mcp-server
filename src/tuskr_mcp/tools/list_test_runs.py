@@ -121,7 +121,7 @@ async def list_test_runs(
         # it the largest single source of bulk and the account security
         # metadata both reach the caller on the default call.
         return trim_test_run_rows(
-            tuskr_client.send(
+            await tuskr_client.send_async(
                 "test-run",
                 {"page": page, **params},
                 tuskr_client.RequestMethod.GET,
@@ -135,7 +135,7 @@ async def list_test_runs(
     incomplete = []
     current_page = 1
     while True:
-        raw = tuskr_client.send(
+        raw = await tuskr_client.send_async(
             "test-run",
             {"page": current_page, **params},
             tuskr_client.RequestMethod.GET,

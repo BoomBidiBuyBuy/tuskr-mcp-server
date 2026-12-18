@@ -1,10 +1,15 @@
+import asyncio
 import os
+import threading
+import time
 from urllib.parse import urljoin
 
 import pytest
 import requests
 
 import tuskr_client
+from tests.helpers import FakeContext
+from tuskr_mcp.tools import list_projects
 
 
 class TestSend:
@@ -507,3 +512,104 @@ class TestTenantIdValidation:
 
     def test_validate_tenant_id_returns_the_value(self):
         assert tuskr_client.validate_tenant_id(self.UUID) == self.UUID
+
+
+class TestSendAsync:
+    def test_returns_what_send_returns_and_forwards_arguments(self, mocker):
+        fake_send = mocker.patch.object(tuskr_client, "send", return_value="body")
+
+        result = asyncio.run(
+            tuskr_client.send_async(
+                "project",
+                {"page": 1},
+                tuskr_client.RequestMethod.GET,
+                ext_tenant_id="tenant",
+                ext_access_token="token",
+            )
+        )
+
+        assert result == "body"
+        fake_send.assert_called_once_with(
+            "project",
+            {"page": 1},
+            tuskr_client.RequestMethod.GET,
+            ext_tenant_id="tenant",
+            ext_access_token="token",
+        )
+
+    def test_propagates_exceptions_from_send(self, mocker):
+        mocker.patch.object(tuskr_client, "send", side_effect=ValueError("bad"))
+
+        with pytest.raises(ValueError, match="bad"):
+            asyncio.run(
+                tuskr_client.send_async("a", {}, tuskr_client.RequestMethod.GET)
+            )
+
+    def test_runs_send_off_the_event_loop_thread(self, mocker):
+        seen = {}
+
+        def fake_send(*args, **kwargs):
+            seen["thread"] = threading.get_ident()
+            return "ok"
+
+        mocker.patch.object(tuskr_client, "send", side_effect=fake_send)
+
+        async def run():
+            loop_thread = threading.get_ident()
+            await tuskr_client.send_async("a", {}, tuskr_client.RequestMethod.GET)
+            return loop_thread
+
+        loop_thread = asyncio.run(run())
+
+        assert seen["thread"] != loop_thread
+
+    def test_a_slow_call_does_not_block_a_fast_one(self, mocker):
+        finished = []
+
+        def fake_send(action, *args, **kwargs):
+            if action == "slow":
+                time.sleep(0.5)
+            finished.append(action)
+            return action
+
+        mocker.patch.object(tuskr_client, "send", side_effect=fake_send)
+
+        async def run():
+            method = tuskr_client.RequestMethod.GET
+            started = time.monotonic()
+            results = await asyncio.gather(
+                tuskr_client.send_async("slow", {}, method),
+                tuskr_client.send_async("fast", {}, method),
+            )
+            return results, time.monotonic() - started
+
+        results, elapsed = asyncio.run(run())
+
+        assert results == ["slow", "fast"]
+        assert finished == ["fast", "slow"]
+        assert elapsed < 0.8
+
+    def test_a_slow_tool_call_does_not_block_another_tool_call(self, env, mocker):
+        finished = []
+
+        def fake_send(action, body, method, **kwargs):
+            if body.get("filter[name]") == "slow":
+                time.sleep(0.5)
+            finished.append(body.get("filter[name]"))
+            return "{}"
+
+        mocker.patch.object(tuskr_client, "send", side_effect=fake_send)
+        fn = getattr(list_projects.list_projects, "fn", list_projects.list_projects)
+
+        async def run():
+            started = time.monotonic()
+            await asyncio.gather(
+                fn(FakeContext(), filter_name="slow"),
+                fn(FakeContext(), filter_name="fast"),
+            )
+            return time.monotonic() - started
+
+        elapsed = asyncio.run(run())
+
+        assert finished == ["fast", "slow"]
+        assert elapsed < 0.8

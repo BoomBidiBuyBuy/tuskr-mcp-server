@@ -67,7 +67,7 @@ async def import_test_cases(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "test-case/import",
         body,
         tuskr_client.RequestMethod.POST,

@@ -197,8 +197,8 @@ async def upsert_test_case(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    def upsert(upsert_body: dict[str, Any]) -> str:
-        return tuskr_client.send(
+    async def upsert(upsert_body: dict[str, Any]) -> str:
+        return await tuskr_client.send_async(
             "test-case/upsert",
             upsert_body,
             tuskr_client.RequestMethod.POST,
@@ -206,8 +206,8 @@ async def upsert_test_case(
             ext_access_token=access_token,
         )
 
-    def read_references(case_id: str) -> list[str]:
-        raw = tuskr_client.send(
+    async def read_references(case_id: str) -> list[str]:
+        raw = await tuskr_client.send_async(
             f"test-case/{segment(case_id, 'case_id')}",
             {},
             tuskr_client.RequestMethod.GET,
@@ -218,17 +218,17 @@ async def upsert_test_case(
         return _existing_references(data)
 
     if not new_references:
-        return upsert(body)
+        return await upsert(body)
 
     if test_case_id:
-        existing = read_references(test_case_id)
+        existing = await read_references(test_case_id)
         body["references"] = merge_references(existing, new_references)
-        return upsert(body)
+        return await upsert(body)
 
     # Found by external ID: the case's own ID is only known once the upsert has
     # run, and the upsert may have just created it. Write the other fields
     # first, then merge the references into whatever the case now holds.
-    first = upsert(body)
+    first = await upsert(body)
     case_id = _case_data(first, "upserting the test case").get("id")
     if not isinstance(case_id, str) or not case_id:
         raise ValueError(
@@ -237,9 +237,9 @@ async def upsert_test_case(
             f"{str(first)[:_BODY_SNIPPET_LENGTH]}"
         )
 
-    existing = read_references(case_id)
+    existing = await read_references(case_id)
     merged = merge_references(existing, new_references)
     if merged == existing:
         return first
 
-    return upsert({"project": project, "id": case_id, "references": merged})
+    return await upsert({"project": project, "id": case_id, "references": merged})

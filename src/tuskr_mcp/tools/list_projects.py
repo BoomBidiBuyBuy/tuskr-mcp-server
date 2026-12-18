@@ -42,7 +42,7 @@ async def list_projects(
 
     tenant_id, access_token = await credentials.resolve(ctx)
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "project",
         {"page": page, **params},
         tuskr_client.RequestMethod.GET,

@@ -95,13 +95,15 @@ async def add_test_run_results(
     # of the request body: the bulk endpoint does not document it, so a silently
     # ignored field would bring the tenant-wide ambiguity back without an error.
     if project:
-        body["testRun"] = resolve_test_run(test_run, project, tenant_id, access_token)
+        body["testRun"] = await resolve_test_run(
+            test_run, project, tenant_id, access_token
+        )
 
     # Only pass `files` when there are attachments, so the plain JSON call keeps
     # exactly the shape it had before attachment support.
     extra = {"files": files} if files else {}
 
-    return tuskr_client.send(
+    return await tuskr_client.send_async(
         "test-run-result/bulk",
         body,
         tuskr_client.RequestMethod.POST,
