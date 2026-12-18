@@ -84,7 +84,9 @@ class TestUpdateTestRun:
 
     def test_wire_body_carries_the_id_beside_data(self, env, mocker):
         """Through the real client: Tuskr answers 500 without the top-level id."""
-        put = mocker.patch("requests.put", return_value=mocker.Mock(text="{}"))
+        put = mocker.patch(
+            "requests.put", return_value=mocker.Mock(status_code=200, text="{}")
+        )
 
         _update_run(
             FakeContext(),

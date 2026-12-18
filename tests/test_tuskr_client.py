@@ -8,8 +8,8 @@ import pytest
 import requests
 
 import tuskr_client
-from tests.helpers import FakeContext
-from tuskr_mcp.tools import list_projects
+from tests.helpers import FakeContext, call_tool
+from tuskr_mcp.tools import delete_test_runs, list_projects, list_test_runs
 
 
 class TestSend:
@@ -90,6 +90,7 @@ class TestSendMultipart:
 
     def test_files_go_out_as_multipart(self, mocker):
         mock_response = mocker.Mock()
+        mock_response.status_code = 200
         mock_response.text = "executed"
         mocker.patch("requests.post", return_value=mock_response)
         files = [
@@ -117,6 +118,7 @@ class TestSendMultipart:
 
     def test_empty_files_list_uses_the_json_path(self, mocker):
         mock_response = mocker.Mock()
+        mock_response.status_code = 200
         mock_response.text = "ok"
         mocker.patch("requests.post", return_value=mock_response)
 
@@ -147,6 +149,7 @@ class TestSendPutAndTopLevel:
 
     def test_put_sends_the_wrapped_body_with_requests_put(self, mocker):
         mock_response = mocker.Mock()
+        mock_response.status_code = 200
         mock_response.text = "executed"
         mocker.patch("requests.put", return_value=mock_response)
         mocker.patch("requests.post")
@@ -169,7 +172,9 @@ class TestSendPutAndTopLevel:
         requests.post.assert_not_called()
 
     def test_top_level_keys_sit_beside_data_on_a_put(self, mocker):
-        mocker.patch("requests.put", return_value=mocker.Mock(text="ok"))
+        mocker.patch(
+            "requests.put", return_value=mocker.Mock(status_code=200, text="ok")
+        )
 
         tuskr_client.send(
             "test-run/abc",
@@ -184,7 +189,9 @@ class TestSendPutAndTopLevel:
         }
 
     def test_top_level_keys_sit_beside_data_on_a_post(self, mocker):
-        mocker.patch("requests.post", return_value=mocker.Mock(text="ok"))
+        mocker.patch(
+            "requests.post", return_value=mocker.Mock(status_code=200, text="ok")
+        )
 
         tuskr_client.send(
             "action",
@@ -196,7 +203,9 @@ class TestSendPutAndTopLevel:
         assert requests.post.call_args[1]["json"] == {"id": "abc", "data": {"a": 1}}
 
     def test_post_without_top_level_keeps_its_old_body(self, mocker):
-        mocker.patch("requests.post", return_value=mocker.Mock(text="ok"))
+        mocker.patch(
+            "requests.post", return_value=mocker.Mock(status_code=200, text="ok")
+        )
 
         tuskr_client.send("action", {"a": 1}, tuskr_client.RequestMethod.POST)
 
@@ -252,6 +261,7 @@ class TestSendDelete:
 
     def test_delete_sends_the_wrapped_body_with_requests_delete(self, mocker):
         mock_response = mocker.Mock()
+        mock_response.status_code = 200
         mock_response.text = "3"
         mocker.patch("requests.delete", return_value=mock_response)
         mocker.patch("requests.post")
@@ -291,6 +301,7 @@ class TestTenantIdResolution:
     def _mock_get(self, mocker, monkeypatch):
         monkeypatch.setenv("TUSKR_ACCESS_TOKEN", "test-token")
         mock_response = mocker.Mock()
+        mock_response.status_code = 200
         mock_response.text = "ok"
         mocker.patch("requests.get", return_value=mock_response)
 
@@ -368,7 +379,9 @@ class TestAccessTokenResolution:
         monkeypatch.delenv("TUSKR_ACCOUNT_ID", raising=False)
         monkeypatch.delenv("TUSKR_BASE_URL", raising=False)
         monkeypatch.setenv("TUSKR_TENANT_ID", "12345")
-        mocker.patch("requests.get", return_value=mocker.Mock(text="ok"))
+        mocker.patch(
+            "requests.get", return_value=mocker.Mock(status_code=200, text="ok")
+        )
 
     def _authorization(self):
         return requests.get.call_args[1]["headers"]["Authorization"]
@@ -420,7 +433,9 @@ class TestTenantIdValidation:
         monkeypatch.delenv("TUSKR_TENANT_ID", raising=False)
         monkeypatch.setenv("TUSKR_ACCESS_TOKEN", "abcdef")
         for name in ("get", "post", "put", "delete"):
-            mocker.patch(f"requests.{name}", return_value=mocker.Mock(text="ok"))
+            mocker.patch(
+                f"requests.{name}", return_value=mocker.Mock(status_code=200, text="ok")
+            )
         mocker.patch("requests.request")
 
     def _assert_no_request_sent(self):
@@ -613,3 +628,117 @@ class TestSendAsync:
 
         assert finished == ["fast", "slow"]
         assert elapsed < 0.8
+
+
+ERROR_STATUSES = [400, 403, 404, 429, 500]
+
+
+def _response(mocker, status_code, text):
+    response = mocker.Mock()
+    response.status_code = status_code
+    response.text = text
+    return response
+
+
+class TestHttpErrors:
+    @pytest.mark.parametrize("status", ERROR_STATUSES)
+    @pytest.mark.parametrize(
+        ("method", "patched"),
+        [
+            (tuskr_client.RequestMethod.GET, "requests.get"),
+            (tuskr_client.RequestMethod.POST, "requests.post"),
+            (tuskr_client.RequestMethod.PUT, "requests.put"),
+            (tuskr_client.RequestMethod.DELETE, "requests.delete"),
+        ],
+    )
+    def test_send_raises_with_status_and_body(
+        self, mocker, env, status, method, patched
+    ):
+        mocker.patch(patched, return_value=_response(mocker, status, "nope: reason"))
+
+        with pytest.raises(tuskr_client.TuskrAPIError) as raised:
+            tuskr_client.send("project", {}, method)
+
+        assert raised.value.status_code == status
+        assert raised.value.body == "nope: reason"
+        assert str(raised.value) == f"Tuskr API error {status}: nope: reason"
+
+    @pytest.mark.parametrize("status", [200, 201, 204])
+    def test_success_statuses_return_the_body_text(self, mocker, env, status):
+        mocker.patch(
+            "requests.get", return_value=_response(mocker, status, '{"ok": true}')
+        )
+
+        result = tuskr_client.send("project", {}, tuskr_client.RequestMethod.GET)
+
+        assert result == '{"ok": true}'
+
+    def test_a_long_body_is_cut_in_the_message_but_kept_on_the_exception(self):
+        body = "x" * 5000
+
+        error = tuskr_client.TuskrAPIError(500, body)
+
+        assert error.body == body
+        assert str(error) == "Tuskr API error 500: " + "x" * 2000
+
+    def test_a_body_of_exactly_the_limit_is_not_cut(self):
+        body = "y" * 2000
+
+        assert str(tuskr_client.TuskrAPIError(400, body)).endswith(body)
+
+    def test_send_async_lets_the_error_through(self, mocker, env):
+        mocker.patch("requests.get", return_value=_response(mocker, 403, "forbidden"))
+
+        with pytest.raises(tuskr_client.TuskrAPIError, match="403: forbidden"):
+            asyncio.run(
+                tuskr_client.send_async("project", {}, tuskr_client.RequestMethod.GET)
+            )
+
+    @pytest.mark.parametrize("status", ERROR_STATUSES)
+    def test_a_read_tool_raises_instead_of_returning_the_error_body(
+        self, mocker, env, status
+    ):
+        mocker.patch(
+            "requests.get", return_value=_response(mocker, status, "error body")
+        )
+
+        with pytest.raises(tuskr_client.TuskrAPIError, match="error body"):
+            call_tool(list_test_runs.list_test_runs, FakeContext(), filter_project="p")
+
+    @pytest.mark.parametrize("status", ERROR_STATUSES)
+    def test_a_write_tool_raises_instead_of_reporting_success(
+        self, mocker, env, status
+    ):
+        mocker.patch(
+            "requests.delete", return_value=_response(mocker, status, "error body")
+        )
+
+        with pytest.raises(tuskr_client.TuskrAPIError, match="error body"):
+            call_tool(
+                delete_test_runs.delete_test_runs,
+                FakeContext(),
+                projects="p",
+                older_than_days=0,
+            )
+
+    def test_the_mcp_layer_reports_a_tool_error_with_the_message(self, mocker, env):
+        from fastmcp import Client
+
+        import main
+
+        mocker.patch(
+            "requests.delete", return_value=_response(mocker, 403, "no access")
+        )
+
+        async def run():
+            async with Client(main.mcp) as client:
+                return await client.call_tool(
+                    "delete_test_runs",
+                    {"projects": "p", "older_than_days": 0},
+                    raise_on_error=False,
+                )
+
+        result = asyncio.run(run())
+
+        assert result.is_error is True
+        assert "Tuskr API error 403: no access" in result.content[0].text

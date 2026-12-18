@@ -8,6 +8,24 @@ from urllib.parse import quote, urljoin
 
 import requests
 
+# How much of an error response body an exception message quotes.
+_ERROR_BODY_LIMIT = 2000
+
+
+class TuskrAPIError(Exception):
+    """Tuskr answered with an HTTP error status (400 or above).
+
+    Raised by `send` so a failed call cannot pass for a successful one. The
+    MCP layer turns it into a tool error that carries this message.
+    """
+
+    def __init__(self, status_code: int, body: str):
+        self.status_code = status_code
+        self.body = body
+        super().__init__(
+            f"Tuskr API error {status_code}: {str(body)[:_ERROR_BODY_LIMIT]}"
+        )
+
 
 class RequestMethod(StrEnum):
     GET = "get"
@@ -179,6 +197,9 @@ def send(
         response = requests.get(
             url, headers=headers, params=body, timeout=REQUEST_TIMEOUT
         )
+
+    if response.status_code >= 400:
+        raise TuskrAPIError(response.status_code, response.text)
 
     return response.text
 

@@ -383,7 +383,9 @@ class TestFilterIds:
 
     def _query(self, mocker, **kwargs):
         """Call the tool through the real client; return (params, query string)."""
-        mocker.patch("requests.get", return_value=mocker.Mock(text="{}"))
+        mocker.patch(
+            "requests.get", return_value=mocker.Mock(status_code=200, text="{}")
+        )
         _list_cases(FakeContext(), **kwargs)
         params = requests.get.call_args.kwargs["params"]
         prepared = requests.Request("GET", "https://example.test/x", params=params)

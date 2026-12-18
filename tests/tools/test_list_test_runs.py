@@ -274,7 +274,9 @@ class TestFilterIds:
         return unquote(prepared.prepare().url.split("?", 1)[1])
 
     def _call(self, mocker, **kwargs):
-        mocker.patch("requests.get", return_value=mocker.Mock(text="{}"))
+        mocker.patch(
+            "requests.get", return_value=mocker.Mock(status_code=200, text="{}")
+        )
         _run_tool(FakeContext(), filter_project="p", **kwargs)
         return requests.get.call_args.kwargs["params"]
 
@@ -317,7 +319,9 @@ class TestFilterIds:
         ]
         mocker.patch(
             "requests.get",
-            side_effect=[mocker.Mock(text=json.dumps(page)) for page in pages],
+            side_effect=[
+                mocker.Mock(status_code=200, text=json.dumps(page)) for page in pages
+            ],
         )
 
         result = json.loads(

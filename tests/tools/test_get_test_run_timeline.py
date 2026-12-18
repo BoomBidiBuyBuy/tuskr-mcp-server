@@ -353,6 +353,18 @@ class TestGetTestRunTimelineRunMetadata:
         assert result["firstExecutedAt"] == "2026-08-24T10:00:00"
         assert "createdToLockedMinutes" not in result
 
+    def test_http_error_on_the_run_object_degrades_instead_of_failing(self, env, send):
+        """An HTTP error on the run fetch raises now, but must stay tolerated."""
+        send.side_effect = [
+            _results(_ROWS),
+            tuskr_client.TuskrAPIError(403, "Forbidden"),
+        ]
+
+        result = json.loads(_timeline(FakeContext(), test_run=RUN))
+
+        assert result["runMetadataAvailable"] is False
+        assert result["firstExecutedAt"] == "2026-08-24T10:00:00"
+
     def test_run_body_without_a_data_envelope_is_accepted(self, env, send):
         send.side_effect = [_results(_ROWS), json.dumps({"id": RUN, "key": "R-4"})]
 
