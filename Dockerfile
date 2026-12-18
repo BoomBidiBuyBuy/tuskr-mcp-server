@@ -11,6 +11,13 @@ RUN uv sync --locked --no-dev --no-install-project
 
 COPY src ./src
 
+# Run as a dedicated non-root user. Everything above stays root-owned, so the
+# runtime user can read /app and its .venv but not modify them. The home
+# directory gives uv a writable cache location.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --create-home app
+USER app
+
 ENV MCP_HOST="0.0.0.0"
 ENV MCP_PORT=8000
 EXPOSE 8000

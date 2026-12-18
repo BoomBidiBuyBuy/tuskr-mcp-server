@@ -356,10 +356,17 @@ The following command allows to build a docker image
 docker build -t tuskr-mcp .
 ```
 
-and then run it with your `.env` file, publishing the server port:
+The image runs the server as the non-root user `app` (UID 10001). Inside the
+container the server binds `0.0.0.0`, which it must do to be reachable through a
+published port. Run it with your `.env` file, publishing the port on localhost
+only:
 ```
-docker run -it --rm --env-file .env -p 8000:8000 tuskr-mcp
+docker run -it --rm --env-file .env -p 127.0.0.1:8000:8000 tuskr-mcp
 ```
 
 The server is then reachable at `http://localhost:8000/mcp/`. If your `.env`
 sets `MCP_PORT`, publish that port instead.
+
+To expose the server beyond the local machine, put it behind a reverse proxy that
+terminates TLS and authenticates callers, rather than publishing the port on all
+interfaces.
