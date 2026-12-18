@@ -212,7 +212,7 @@ async def fetch_run(test_run_id, tenant_id, access_token):
             ext_access_token=access_token,
         )
         payload = json.loads(raw)
-    except (TypeError, ValueError, OSError):
+    except (TypeError, ValueError, OSError, tuskr_client.TuskrAPIError):
         return None
 
     run = payload.get("data") if isinstance(payload, dict) else None
